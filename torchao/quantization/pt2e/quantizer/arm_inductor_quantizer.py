@@ -6,7 +6,6 @@
 
 # mypy: allow-untyped-defs
 import functools
-import operator
 import warnings
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
@@ -39,6 +38,7 @@ from .x86_inductor_quantizer import (
     X86InductorQuantizer,
     _create_module_name_filter,
     _create_operator_type_filter,
+    _set_aten_operator_qconfig_impl,
 )
 
 FilterFn: TypeAlias = Callable[[List[Node]], bool]
@@ -179,13 +179,9 @@ class ArmInductorQuantizer(X86InductorQuantizer):
         operator_type: torch._ops.OpOverloadPacket,
         quantization_config: Optional[QuantizationConfig],
     ) -> "ArmInductorQuantizer":
-        if operator_type in quantizable_ops:
-            self.operator_type_qconfig[operator_type] = quantization_config
-        else:
-            warnings.warn(
-                f"operator: Unable to quantize {operator} by ArmInductorQuantizer."
-            )
-        return self
+        return _set_aten_operator_qconfig_impl(
+            self, operator_type, quantization_config, quantizable_ops
+        )
 
     def annotate(self, model: torch.fx.GraphModule) -> torch.fx.GraphModule:
         """Annotate the given model with quantization configurations.
