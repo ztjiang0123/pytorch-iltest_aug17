@@ -102,6 +102,29 @@ quantizable_ops = default_quantizable_ops | {
 QUANT_ANNOTATION_KEY = "quantization_annotation"
 
 
+def _set_aten_operator_qconfig_impl(
+    quantizer,
+    operator_type: torch._ops.OpOverloadPacket,
+    quantization_config: Optional[QuantizationConfig],
+    allowed_operator_types,
+):
+    """Record ``quantization_config`` for ``operator_type`` on ``quantizer``.
+
+    Shared by ``X86InductorQuantizer`` and its subclasses (e.g.
+    ``ArmInductorQuantizer``), which differ only in the set of operator types
+    they support. If ``operator_type`` is not in ``allowed_operator_types`` a
+    warning is emitted and the config is left unchanged.
+    """
+    if operator_type in allowed_operator_types:
+        quantizer.operator_type_qconfig[operator_type] = quantization_config
+    else:
+        warnings.warn(
+            f"operator: Unable to quantize {operator_type} by "
+            f"{type(quantizer).__name__}."
+        )
+    return quantizer
+
+
 def _skip_annotate(nodes: list[Node], filter_fn: Optional[FilterFn] = None) -> bool:
     """Determine whether to skip annotation for a list of nodes."""
 
@@ -552,13 +575,9 @@ class X86InductorQuantizer(Quantizer):
         operator_type: torch._ops.OpOverloadPacket,
         quantization_config: Optional[QuantizationConfig],
     ) -> "X86InductorQuantizer":
-        if operator_type in quantizable_ops:
-            self.operator_type_qconfig[operator_type] = quantization_config
-        else:
-            warnings.warn(
-                f"operator: Unable to quantize {operator} by X86InductorQuantizer."
-            )
-        return self
+        return _set_aten_operator_qconfig_impl(
+            self, operator_type, quantization_config, quantizable_ops
+        )
 
     def _annotate_conv_node_helper(
         self,
