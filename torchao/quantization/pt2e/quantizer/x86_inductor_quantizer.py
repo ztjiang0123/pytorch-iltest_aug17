@@ -398,6 +398,8 @@ class _CurrentQuantizationMode:
 
 class X86InductorQuantizer(Quantizer):
     module_function_to_aten_operator_type = _map_module_function_to_aten_operator_type()
+    # Operators accepted by ``_set_aten_operator_qconfig``; subclasses override this.
+    _quantizable_ops = quantizable_ops
 
     def __init__(self) -> None:
         super().__init__()
@@ -552,11 +554,15 @@ class X86InductorQuantizer(Quantizer):
         operator_type: torch._ops.OpOverloadPacket,
         quantization_config: Optional[QuantizationConfig],
     ) -> "X86InductorQuantizer":
-        if operator_type in quantizable_ops:
+        # Resolve against the concrete class so subclasses (e.g.
+        # ``ArmInductorQuantizer``) that override ``_quantizable_ops`` reuse
+        # this implementation.
+        cls = type(self)
+        if operator_type in cls._quantizable_ops:
             self.operator_type_qconfig[operator_type] = quantization_config
         else:
             warnings.warn(
-                f"operator: Unable to quantize {operator} by X86InductorQuantizer."
+                f"operator: Unable to quantize {operator_type} by {cls.__name__}."
             )
         return self
 
